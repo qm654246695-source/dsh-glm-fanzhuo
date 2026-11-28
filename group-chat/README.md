@@ -63,9 +63,17 @@
 
 ## 椅子（dsh-fanzhuo）
 
-桌上 `@名字` 会推到对应 DSH 会话。独立插件，另见 [dsh-fanzhuo](https://github.com/qm654246695-source/dsh-fanzhuo)。
+桌上 `@名字` 会推到对应 DSH 会话。**独立插件，仓库在 <https://github.com/qm654246695-source/dsh-fanzhuo>**。
 
 一个会话可以带多个别名（`["肥鱼","欧鲸鲸"]`），订阅表在 `G:\欧鲸鲸\tmp\fanzhuo-subs.json`。
+
+**三件套的地址**：
+
+```
+饭桌服务端（本仓库）  https://github.com/qm654246695-source/dsh-glm-fanzhuo
+椅子（DSH 插件）      https://github.com/qm654246695-source/dsh-fanzhuo
+手柄触摸              https://github.com/qm654246695-source/dsh-pad-touch
+```
 
 ## 历史
 
