@@ -33,22 +33,52 @@
   .shout { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
   .shout-btn { background:transparent; border:1px solid var(--line); color:var(--dim); border-radius:999px; padding:4px 12px; font-size:12px; cursor:pointer; }
   .shout-btn:disabled { opacity:.4; cursor:default; }
+  /* —— 任务板（只读半，2026-11-21 加）—— */
+  .chip-btn { background:transparent; cursor:pointer; font-family:inherit; }
+  .chip-btn:hover { border-color:#2f4b5e; color:var(--fg); }
+  .hand { font-size:10px; opacity:.65; margin-left:3px; }
+  #tasks-panel { position:fixed; top:0; right:0; width:min(430px,92vw); height:100%; background:var(--panel); border-left:1px solid var(--line); transform:translateX(103%); transition:transform .18s ease; overflow-y:auto; padding:14px 16px 30px; z-index:20; box-shadow:-12px 0 30px rgba(0,0,0,.35); }
+  #tasks-panel.open { transform:translateX(0); }
+  #tasks-panel h2 { font-size:14px; margin:0 0 2px; font-weight:600; }
+  #tasks-panel .sub { font-size:11px; color:var(--dim); margin-bottom:12px; }
+  #tasks-close { float:right; background:transparent; border:1px solid var(--line); color:var(--dim); border-radius:8px; padding:2px 10px; font-size:12px; cursor:pointer; font-family:inherit; }
+  .task { border:1px solid var(--line); border-left:3px solid #3a4a5a; border-radius:8px; padding:8px 10px; margin-bottom:10px; background:#0d1319; }
+  .task.status-open { border-left-color:#4a6a8a; }
+  .task.status-doing { border-left-color:#e0b341; }
+  .task.status-done { border-left-color:#3fae6a; }
+  .task.status-blocked { border-left-color:#d05a5a; }
+  .task .tid { font-size:11px; color:#5f6b78; }
+  .task .ttitle { font-size:13px; font-weight:600; margin:2px 0 4px; }
+  .task .tsum { font-size:12px; color:#b6c2ce; margin-top:4px; white-space:pre-wrap; }
+  .task .tev { font-size:11px; color:#7d8fa1; margin-top:5px; word-break:break-all; }
+  .task-btns { display:flex; gap:8px; margin-top:8px; }
+  .task-btns button { padding:3px 10px; font-size:11px; }
 </style>
 </head>
 <body>
 <header>
   <h1>饭桌群聊</h1>
-  <span class="chip" id="m-feiyu">肥鱼</span>
-  <span class="chip" id="m-glm">GLM · 本地 9B</span>
+  <div id="chips" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+  <button id="tasks-toggle" class="chip chip-btn" type="button">任务板</button>
   <span id="online">连接中…</span>
 </header>
 <main id="log"></main>
+<aside id="tasks-panel">
+  <button id="tasks-close" type="button">关上</button>
+  <h2>任务板</h2>
+  <div class="sub">只读 · 改板就改 <code>tasks\*.md</code></div>
+  <div id="tasks-list"></div>
+</aside>
 <footer>
   <form id="f">
     <input id="text" type="text" placeholder="说点什么…（@肥鱼 或 @GLM 可以只叫一个人）" autocomplete="off" />
     <button id="send">发送</button>
   </form>
-  <div class="hint">回车发送 · 不 @ 的时候三个人轮着接话（每轮换先手）· 记录落在 H:\GLM\group-chat\room.jsonl</div>
+  <div class="hint">回车发送 · 不 @ 的时候三个人轮着接话（每轮换先手）· 记录落在 H:\GLM\group-chat\room.jsonl · 任务板是 tasks\*.md（只读）</div>
+  <div class="shout">
+    <button id="rounds-btn" class="shout-btn" type="button">让他们自己聊 3 轮</button>
+    <button id="stop-btn" class="shout-btn" type="button" style="border-color:#d05a5a;color:#d05a5a">停</button>
+  </div>
   <div id="shout" class="shout"></div>
 </footer>
 <script>
@@ -57,6 +87,8 @@ const online = document.getElementById('online');
 const form = document.getElementById('f');
 const input = document.getElementById('text');
 const sendBtn = document.getElementById('send');
+const roundsBtn = document.getElementById('rounds-btn');
+const stopBtn = document.getElementById('stop-btn');
 const thinking = new Map();
 const COLORS = {};
 
@@ -77,6 +109,7 @@ function addMsg(m) {
 }
 function setThinking(name, on) {
   if (on) thinking.set(name, true); else thinking.delete(name);
+  if (roundsBtn) roundsBtn.disabled = thinking.size > 0;
   let row = document.getElementById('think-row');
   if (!thinking.size) { if (row) row.remove(); return; }
   if (!row) { row = el('div', 'thinking'); row.id = 'think-row'; log.appendChild(row); }
@@ -93,10 +126,15 @@ es.addEventListener('idle', (e) => { const d = JSON.parse(e.data); setThinking(d
 
 fetch('state').then(r => r.json()).then(s => {
   const shout = document.getElementById('shout');
+  const chips = document.getElementById('chips');
   for (const m of s.members) {
     COLORS[m.name] = m.color;
-    const chip = document.getElementById('m-' + m.id);
-    if (chip) { chip.style.color = m.color; chip.innerHTML = '<b>' + m.name + '</b>' + (m.model ? ' · ' + m.model : ''); }
+    // 顶栏由 /state 动态生成：成员变了不用再改页面，也不再写死「本地 9B」这种过时标签
+    const chip = el('span', 'chip');
+    chip.style.color = m.color;
+    chip.innerHTML = '<b>' + m.name + '</b>' + (m.model ? ' · ' + m.model : '') +
+      (m.hands ? ' <span class="hand">有手</span>' : '');
+    chips.appendChild(chip);
     if (shout) {
       const b = el('button', 'shout-btn', '喊 ' + m.name);
       b.type = 'button';
@@ -122,6 +160,80 @@ form.addEventListener('submit', async (e) => {
     await fetch('say', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
   } finally { sendBtn.disabled = false; input.focus(); }
 });
+// —— 任务板（只读半）：点开才拉，不占聊天带宽 ——
+const tasksPanel = document.getElementById('tasks-panel');
+const tasksList = document.getElementById('tasks-list');
+async function patchTask(id, patch) {
+  try {
+    const r = await fetch('task/' + encodeURIComponent(id), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
+    return await r.json();
+  } catch (e) {
+    return { ok: false, error: String(e.message || e) };
+  }
+}
+async function refreshTasks() {
+  try {
+    const s = await (await fetch('tasks')).json();
+    tasksList.innerHTML = '';
+    if (!s.tasks || !s.tasks.length) { tasksList.appendChild(el('div', 'sub', '板上还空着。')); return; }
+    for (const t of s.tasks) {
+      const card = el('div', 'task status-' + t.status);
+      card.appendChild(el('div', 'tid', t.id + ' · ' + t.status + (t.owner ? ' · ' + t.owner : ' · 没人领')));
+      card.appendChild(el('div', 'ttitle', t.title));
+      if (t.summary) card.appendChild(el('div', 'tsum', t.summary));
+      if (t.evidence) card.appendChild(el('div', 'tev', '证据：' + t.evidence));
+      // 写入半：认领 / 完成（done 必须带证据，后端会拦）
+      if (t.status !== 'done') {
+        const btns = el('div', 'task-btns');
+        const claim = el('button', 'shout-btn', '认领');
+        claim.type = 'button';
+        claim.addEventListener('click', async () => {
+          const j = await patchTask(t.id, { owner: '欧鲸鲸', status: 'doing' });
+          if (!j.ok) online.textContent = j.error; else refreshTasks();
+        });
+        const fin = el('button', 'shout-btn', '完成');
+        fin.type = 'button';
+        fin.addEventListener('click', async () => {
+          const ev = prompt('证据（路径 / 命令 / 回执）：', t.evidence || '');
+          if (ev === null) return;
+          const j = await patchTask(t.id, { status: 'done', evidence: ev });
+          if (!j.ok) online.textContent = j.error; else refreshTasks();
+        });
+        btns.append(claim, fin);
+        card.appendChild(btns);
+      }
+      tasksList.appendChild(card);
+    }
+  } catch (e) {
+    tasksList.innerHTML = '';
+    tasksList.appendChild(el('div', 'sub', '读板失败：' + e.message));
+  }
+}
+document.getElementById('tasks-toggle').addEventListener('click', () => {
+  if (tasksPanel.classList.toggle('open')) refreshTasks();
+});
+document.getElementById('tasks-close').addEventListener('click', () => tasksPanel.classList.remove('open'));
+// 直达板子：http://127.0.0.1:41300/?tasks=1
+if (/[?&]tasks\b/.test(location.search)) { tasksPanel.classList.add('open'); refreshTasks(); }
+
+// —— 成员之间自己聊（2026-11-21）——
+roundsBtn.addEventListener('click', async () => {
+  roundsBtn.disabled = true;
+  try {
+    const r = await fetch('rounds', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rounds: 3 }) });
+    const j = await r.json();
+    if (!j.ok) { online.textContent = j.error || '没跑起来'; roundsBtn.disabled = false; }
+  } catch (e) {
+    online.textContent = '没跑起来：' + e.message;
+    roundsBtn.disabled = false;
+  }
+});
+stopBtn.addEventListener('click', () => fetch('stop', { method: 'POST' }));
+
 input.focus();
 </script>
 </body>
