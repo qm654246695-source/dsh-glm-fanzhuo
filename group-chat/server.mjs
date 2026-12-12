@@ -20,7 +20,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const CONFIG = JSON.parse(readFileSync(join(HERE, 'config.json'), 'utf8'));
 const ROOM = join(HERE, 'room.jsonl');
 const TASKS = join(HERE, 'tasks');
-const API_TXT = 'C:\\Users\\QM\\OneDrive\\Desktop\\Api.txt';
+// DeepSeek key 文件：优先环境变量 GROUPCHAT_API_TXT，否则用同目录 Api.txt（已被 .gitignore 排除，不进版本库）
+const API_TXT = process.env.GROUPCHAT_API_TXT || join(HERE, 'Api.txt');
 const LIMIT = CONFIG.historyLimit || 40;
 const MEMBERS = CONFIG.members;
 const PORT = Number(process.env.GROUP_PORT || CONFIG.port || 41300);
